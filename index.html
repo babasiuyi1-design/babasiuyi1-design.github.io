@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>바바시우이1 디자인 - 지렁이 게임</title>
+    <style>
+        /* CSS: 게임 화면 디자인 */
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #2c3e50; /* 배경색: 어두운 회색 */
+            color: white;
+            font-family: 'Arial', sans-serif;
+        }
+
+        #game-container {
+            position: relative;
+        }
+
+        canvas {
+            background-color: #34495e; /* 게임판 색: 조금 더 밝은 회색 */
+            border: 4px solid #ecf0f1; /* 테두리: 흰색 */
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        #score-board {
+            font-size: 24px;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        /* 게임 오버 메시지 스타일 */
+        #game-over-msg {
+            display: none; /* 평소에는 숨김 */
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.85);
+            padding: 20px 40px;
+            border-radius: 10px;
+            text-align: center;
+            border: 2px solid #e74c3c;
+        }
+
+        #game-over-msg h2 { margin-top: 0; color: #e74c3c; }
+        #game-over-msg p { margin-bottom: 20px; }
+        #game-over-msg button {
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 18px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        #game-over-msg button:hover { background-color: #2ecc71; }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">점수: <span id="score">0</span></div>
+    
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        
+        <div id="game-over-msg">
+            <h2>GAME OVER!</h2>
+            <p>최종 점수: <span id="final-score">0</span></p>
+            <p>화살표 키로 이동, 스페이스바로 재시작</p>
+            <button onclick="resetGame()">다시 시작</button>
+        </div>
+    </div>
+
+    <p style="margin-top: 15px; color: #bdc3c7; font-size: 14px;">조작: 화살표 키 (↑, ↓, ←, →)</p>
+
+    <script>
+        // JS: 게임 로직
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const gameOverEl = document.getElementById("game-over-msg");
+        const finalScoreEl = document.getElementById("final-score");
+
+        // 게임 설정
+        const gridSize = 20; // 한 칸의 크기 (px)
+        const tileCount = canvas.width / gridSize; // 가로/세로 칸 개수 (20개)
+        
+        // 게임 상태 변수들
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = 0; // x축 이동 속도/방향
+        let dy = 0; // y축 이동 속도/방향
+        let score = 0;
+        let isGameOver = false;
+        let gameInterval; // 게임 루프 저장용
+        const gameSpeed = 100; // 게임 속도 (밀리초, 낮을수록 빠름)
+
+        // 초기화 및 시작
+        function initGame() {
+            // 지렁이 초기 위치 (정중앙)
+            snake = [
+                { x: 10, y: 10 }, // 머리
+                { x: 9, y: 10 },
+                { x: 8, y: 10 }   // 꼬리
+            ];
+            score = 0;
+            dx = 1; // 처음에 오른쪽으로 이동
+            dy = 0;
+            isGameOver = false;
+            
+            scoreElement.innerText = score;
+            gameOverEl.style.display = "none"; // 메시지 숨김
+            
+            placeFood();
+            
+            // 이전 게임 루프가 있다면 멈추고 새로 시작
+            if (gameInterval) clearInterval(gameInterval);
+            gameInterval = setInterval(gameLoop, gameSpeed);
+        }
+
+        // 음식을 겹치지 않게 랜덤한 곳에 배치
+        function placeFood() {
+            let validPosition = false;
+            while (!validPosition) {
+                food.x = Math.floor(Math.random() * tileCount);
+                food.y = Math.floor(Math.random() * tileCount);
+                
+                // 음식이 지렁이 몸통 위에 생기지 않았는지 확인
+                validPosition = true;
+                for (let part of snake) {
+                    if (part.x === food.x && part.y === food.y) {
+                        validPosition = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 메인 게임 루프 (그리기 -> 이동 -> 충돌 체크)
+        function gameLoop() {
+            if (isGameOver) return;
+            update();
+            draw();
+        }
+
+        // 데이터 업데이트 (이동, 충돌)
+        function update() {
+            // 새 머리 위치 계산
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            
+            // [충돌 체크 1] 벽에 부딪혔는지
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+                endGame();
+                return;
+            }
+            
+            // [충돌 체크 2] 자신의 몸에 부딪혔는지
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    endGame();
+                    return;
+                }
+            }
+
+            // 새 머리를 배열 맨 앞에 추가
+            snake.unshift(head);
+
+            // [음식 섭취 체크]
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreElement.innerText = score;
+                placeFood(); // 음식 새로 배치 (꼬리를 자르지 않아 길이가 늘어남)
+            } else {
+                // 음식을 먹지 않았다면 맨 뒤 꼬리를 제거 (이동 효과)
+                snake.pop();
+            }
+        }
+
+        // 화면 그리기
+        function draw() {
+            // 1. 게임판 초기화
+            ctx.fillStyle = "#34495e";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 2. 음식 그리기 (빨간색 동그라미)
+            ctx.fillStyle = "#e74c3c";
+            ctx.beginPath();
+            ctx.arc((food.x * gridSize) + gridSize/2, (food.y * gridSize) + gridSize/2, gridSize/2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3. 지렁이 그리기
+            snake.forEach((part, index) => {
+                // 머리는 진한 초록색, 몸통은 연한 초록색
+                ctx.fillStyle = (index === 0) ? "#27ae60" : "#2ecc71";
+                
+                // 부드러운 모습을 위해 둥근 사각형으로 그리기
+                const x = part.x * gridSize;
+                const y = part.y * gridSize;
+                const r = 4; // 둥글기 정도
+                
+                ctx.beginPath();
+                ctx.moveTo(x + r, y);
+                ctx.lineTo(x + gridSize - r, y);
+                ctx.quadraticCurveTo(x + gridSize, y, x + gridSize, y + r);
+                ctx.lineTo(x + gridSize, y + gridSize - r);
+                ctx.quadraticCurveTo(x + gridSize, y + gridSize, x + gridSize - r, y + gridSize);
+                ctx.lineTo(x + r, y + gridSize);
+                ctx.quadraticCurveTo(x, y + gridSize, x, y + gridSize - r);
+                ctx.lineTo(x, y + r);
+                ctx.quadraticCurveTo(x, y, x + r, y);
+                ctx.closePath();
+                ctx.fill();
+            });
+        }
+
+        function endGame() {
+            isGameOver = true;
+            clearInterval(gameInterval);
+            finalScoreEl.innerText = score;
+            gameOverEl.style.display = "block"; // 게임 오버 메시지 표시
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        // 키보드 입력 처리
+        document.addEventListener("keydown", changeDirection);
+
+        function changeDirection(event) {
+            const K_LEFT = 37;
+            const K_UP = 38;
+            const K_RIGHT = 39;
+            const K_DOWN = 40;
+            const K_SPACE = 32;
+
+            const keyPressed = event.keyCode;
+
+            // 게임 오버 상태일 때 스페이스바를 누르면 재시작
+            if (isGameOver && keyPressed === K_SPACE) {
+                resetGame();
+                return;
+            }
+
+            // 반대 방향으로 이동 방지 로직 포함
+            if (keyPressed === K_LEFT && dx !== 1) { // 왼쪽 (오른쪽 이동 중 아닐 때만)
+                dx = -1; dy = 0;
+            } else if (keyPressed === K_UP && dy !== 1) { // 위 (아래 이동 중 아닐 때만)
+                dx = 0; dy = -1;
+            } else if (keyPressed === K_RIGHT && dx !== -1) { // 오른쪽 (왼쪽 이동 중 아닐 때만)
+                dx = 1; dy = 0;
+            } else if (keyPressed === K_DOWN && dy !== -1) { // 아래 (위 이동 중 아닐 때만)
+                dx = 0; dy = 1;
+            }
+        }
+
+        // 게임 시작
+        initGame()
+
+    </script>
+</body>
+</html>
